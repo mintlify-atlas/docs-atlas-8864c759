@@ -1,5 +1,5 @@
 ---
-title: "End-to-End PM2.5 Analysis Workflow Pipeline"
+title: "PM2.5 Analysis Workflow: From Download to Evaluation"
 sidebarTitle: "Workflow"
 description: "Complete pipeline from domain definition through data download to analysis outputs for MERRA-2 CNN and satellite PM2.5 comparison."
 ---
@@ -181,37 +181,62 @@ Each analysis step builds on the cleaned monitor DataFrame and the gridded satel
 Overlay gridded satellite PM2.5 fields with point-level monitor observations to visually assess spatial agreement.
 
 ```python
-F_plot_map(
-    o_da=ds_satpm['PM25'].sel(time='2023-06'),   # xarray DataArray
-    f_data_points=f_data_monitors_monthly,        # DataFrame with lat/lon/value
-    s_value='PM25_monthly_mean',
-    s_title='SatPM vs Monitor Monthly Mean — June 2023',
-    n_vmin=0, n_vmax=60
-)
+F_plot_map(a_data_plot=a_data_SatPM['PM25_filtered'],
+           a_data_plot_point=f_data_monitors['PM25_filtered'],
+           n_lat_min=n_lat_min,
+           n_lat_max=n_lat_max,
+           n_lon_min=n_lon_min,
+           n_lon_max=n_lon_max,
+           Colorbar_Label='PM$_{2.5}$ [µg/m$^{3}$]',
+           Plot_Title=f'Comparing SatPM to Monitors\n(Average {t_start} to {t_end})',
+           Colorbar_Limits=[0, 40])
 ```
 
-See [Visualization](/analysis/visualization) for full `F_plot_map` options.
+See [Visualization](/analysis/visualization) for the full `F_plot_map` signature and parameter reference.
 
 ### 4b. Monthly Averages
 
-Aggregate hourly monitor observations to monthly means, then merge with the SatPM monthly grid.
+Aggregate hourly monitor observations to monthly means, then look up the corresponding SatPM and MERRA-2 CNN values for each `(lat, lon, time_month_start)` triplet.
 
 ```python
-f_data_monitors['time'] = pd.to_datetime(f_data_monitors['time'])
-f_data_monitors['month'] = f_data_monitors['time'].dt.to_period('M')
+import numpy as np
 
-f_data_monitors_monthly = (
-    f_data_monitors
-    .groupby(['station_id', 'lat', 'lon', 'month'])[['PM25_filtered']]
+# Specify the minimum number of valid hourly samples for a monthly average:
+# 24*20 = 480 hours (at least 20 days of data per month)
+n_minimum_samples_per_month = 24*20
+
+# Create a working copy and stamp each row with the month start:
+f_data_monitors_monthly = f_data_monitors.copy().reset_index()
+f_data_monitors_monthly['time_month_start'] = [
+    np.datetime64(t_time).astype('datetime64[M]')
+    for t_time in f_data_monitors_monthly['time']
+]
+
+# Compute monthly count, mean, and standard deviation:
+f_data_combined_monthly = (
+    f_data_monitors_monthly
+    .groupby(['lat', 'lon', 'time_month_start'])[['PM25_filtered']]
+    .count()
+    .rename(columns={'PM25_filtered': 'Count'})
+)
+f_data_combined_monthly['Average'] = (
+    f_data_monitors_monthly
+    .groupby(['lat', 'lon', 'time_month_start'])[['PM25_filtered']]
     .mean()
-    .reset_index()
+)
+f_data_combined_monthly['StDev'] = (
+    f_data_monitors_monthly
+    .groupby(['lat', 'lon', 'time_month_start'])[['PM25_filtered']]
+    .std()
 )
 
-# Merge with SatPM monthly values interpolated to monitor locations
-f_data_combined_monthly = f_data_monitors_monthly.merge(
-    f_satpm_monthly_at_monitors, on=['station_id', 'month']
+# Drop cells that don't meet the minimum sample threshold:
+f_data_combined_monthly = f_data_combined_monthly.where(
+    f_data_combined_monthly['Count'] >= n_minimum_samples_per_month
 )
 ```
+
+Monthly satellite/reanalysis values are then added by iterating over each row and selecting the nearest grid point from `a_data_SatPM` and `a_data_MERRA2_CNN`.
 
 ### 4c. Hourly Grid-Snapped Comparisons
 
@@ -311,47 +336,34 @@ f_data_combined_gridded['local_hour_of_day'] = (
     f_data_combined_gridded['local_time'].dt.hour
 )
 
-f_data_combined_gridded_by_timeofday = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['Average']]
-    .median()
-)
-f_data_combined_gridded_by_timeofday['75th_percentile'] = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['Average']]
-    .quantile(0.75)
-)
-f_data_combined_gridded_by_timeofday['25th_percentile'] = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['Average']]
-    .quantile(0.25)
-)
+f_data_combined_gridded_by_timeofday = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].median()
+f_data_combined_gridded_by_timeofday['Count'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].count()
+f_data_combined_gridded_by_timeofday['75th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.75)
+f_data_combined_gridded_by_timeofday['25th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.25)
 ```
 
 ### 4g. Time Series — Single Grid Cell
 
-Extract one grid cell and plot its daily PM2.5 trajectory over the full study period.
+Extract one grid cell and plot its daily PM2.5 trajectory over the full study period. The notebook uses `plt.figure()` / `add_subplot()` and labels the variable `f_data_combined_gridded_daily_at_Location`:
 
 ```python
-# Select a cell near the center of the domain
-lat_cell = 24.0
-lon_cell = -81.25
+# Select only the data for the grid cell corresponding to the location of interest:
+f_data_combined_gridded_daily_at_Location = f_data_combined_gridded_daily.loc[
+    (lat_cell, lon_cell)
+]
 
-f_cell = f_data_combined_gridded_daily[
-    (f_data_combined_gridded_daily['lat_grid'] == lat_cell) &
-    (f_data_combined_gridded_daily['lon_grid'] == lon_cell)
-].set_index('local_day')
-
-fig, ax = plt.subplots(figsize=(15, 5))
-ax.plot(f_cell.index, f_cell['Average'],    label='Monitor (gridded avg)')
-ax.plot(f_cell.index, f_cell['MERRA2_CNN'], label='MERRA-2 CNN')
-ax.axhline(n_threshold, color='red', linestyle='--', label=f'{n_threshold} µg/m³ threshold')
-ax.set_xlabel('Date')
-ax.set_ylabel('PM2.5 (µg/m³)')
-ax.set_title(f'Daily PM2.5 — Grid Cell ({lat_cell}°N, {lon_cell}°E)')
-ax.legend()
-plt.tight_layout()
-plt.show()
+# Plot the time series:
+o_fig = plt.figure(figsize=(15, 5))
+o_ax = o_fig.add_subplot()
+o_ax.plot(f_data_combined_gridded_daily_at_Location.index,
+          f_data_combined_gridded_daily_at_Location['Average'],
+          color='black', label='Monitor Average')
+o_ax.plot(f_data_combined_gridded_daily_at_Location.index,
+          f_data_combined_gridded_daily_at_Location['MERRA2_CNN'],
+          color='red', label='MERRA-2 CNN Average')
+o_ax.legend()
+o_ax.set_ylabel('Daily Average PM$_{2.5}$ [$\mu$g/m$^{3}$]')
+o_ax.set_title(f'Location: {s_location}')
 ```
 
 ---

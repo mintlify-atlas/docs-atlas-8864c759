@@ -4,169 +4,135 @@ sidebarTitle: "Visualization"
 description: "How to produce spatial maps, satellite vs. monitor scatter plots, diel cycle charts, and daily time series for PM2.5 model evaluation."
 ---
 
-The training notebooks use four complementary visualization patterns to evaluate MERRA-2 CNN and SatPM output against ground monitors. Spatial maps reveal geographic biases; scatter plots expose the full distribution of paired estimates; diel cycle plots diagnose hour-by-hour behavior; and time series charts track individual grid-cell trajectories. All patterns share a common color vocabulary (Oranges colormap) and rely on either Cartopy, seaborn, or matplotlib directly.
+The training notebooks use four complementary visualization patterns to evaluate MERRA-2 CNN and SatPM output against ground monitors. Spatial maps reveal geographic biases; scatter plots expose the full distribution of paired estimates; diel cycle plots diagnose hour-by-hour behavior; and time series charts track individual grid-cell trajectories. All patterns share a common color vocabulary (`Oranges` colormap) and rely on either Cartopy, seaborn, or matplotlib directly.
 
 ---
 
 ## Spatial Maps with `F_plot_map`
 
-`F_plot_map` renders a Cartopy `PlateCarree` projection with coastlines, country borders, US state lines, and major lakes. It simultaneously draws a filled gridded field (from an `xarray.DataArray`) and an overlaid scatter of point observations, making it easy to compare gridded model output with station measurements at a glance.
+`F_plot_map` renders a Cartopy `PlateCarree` projection with coastlines, country borders, US state lines, and major lakes. It simultaneously draws a filled gridded field (from an `xarray.DataArray`) and an overlaid scatter of point observations, making it easy to compare gridded model output with station measurements at a glance. The function uses xarray's built-in `.plot()` method for the gridded field and `ax.scatter()` for the point overlay.
 
-### Projection and Feature Set
+### Signature
 
 ```python
-import cartopy.crs as ccrs
-import cartopy.feature as cfeature
-import matplotlib.pyplot as plt
+def F_plot_map(a_data_plot=None,
+               a_data_plot_point=None,
+               n_lat_min=-90,
+               n_lat_max=90,
+               n_lon_min=-180,
+               n_lon_max=180,
+               my_cmap=plt.get_cmap('Oranges'),
+               Colorbar_Label=None,
+               Plot_Title=None,
+               Colorbar_Limits=[0, 1],
+               n_pointsize=20,
+               n_latlon_gridspacing=1,
+               o_figure=None,
+               o_axis=None):
+    """
+    a_data_plot        : xarray.DataArray with dims (lat, lon) or (lat, lon, time).
+                         If time dim is present, it is averaged before plotting.
+    a_data_plot_point  : pandas DataFrame or Series with lat/lon columns for point overlay.
+    n_lat_min/max      : bounding box latitude limits.
+    n_lon_min/max      : bounding box longitude limits.
+    my_cmap            : matplotlib colormap (default 'Oranges').
+    Colorbar_Label     : label string for the colorbar.
+    Plot_Title         : title string for the axes.
+    Colorbar_Limits    : [vmin, vmax] for the color scale.
+    n_pointsize        : scatter marker size for point data.
+    n_latlon_gridspacing : spacing in degrees for gridlines.
+    o_figure / o_axis  : existing figure/axis objects to reuse.
 
-projection = ccrs.PlateCarree()
-
-fig = plt.figure(figsize=(10, 6))
-ax = fig.add_subplot(1, 1, 1, projection=projection)
-
-ax.add_feature(cfeature.COASTLINE, linewidth=0.8)
-ax.add_feature(cfeature.BORDERS,   linewidth=0.5)
-ax.add_feature(cfeature.STATES,    linewidth=0.3, linestyle=':')
-ax.add_feature(cfeature.LAKES,     alpha=0.5)
-ax.set_extent([n_lon_min, n_lon_max, n_lat_min, n_lat_max], crs=projection)
+    Returns: o_figure, o_axis, o_plot
+    """
 ```
 
-### Overlaying Gridded Data and Point Observations
+### Feature Set
+
+The function draws coastlines plus three Cartopy features with distinct line styles:
 
 ```python
-import numpy as np
-import matplotlib.pyplot as plt
-import cartopy.crs as ccrs
-
-cmap = plt.get_cmap('Oranges')
-vmin, vmax = 0, 60   # µg/m³ display range
-
-def F_plot_map(o_da, f_data_points, s_value, s_title,
-               n_vmin=0, n_vmax=60):
-    """
-    o_da          : xarray.DataArray with dims (lat, lon)
-    f_data_points : DataFrame with columns lat, lon, and s_value
-    s_value       : column name for point color scale
-    s_title       : figure title string
-    """
-    projection = ccrs.PlateCarree()
-    fig = plt.figure(figsize=(10, 6))
-    ax = fig.add_subplot(1, 1, 1, projection=projection)
-
-    # Gridded field
-    mesh = ax.pcolormesh(
-        o_da.lon, o_da.lat, o_da.values,
-        transform=projection,
-        cmap=plt.get_cmap('Oranges'),
-        vmin=n_vmin, vmax=n_vmax
-    )
-
-    # Point overlay — same color scale
-    sc = ax.scatter(
-        f_data_points['lon'],
-        f_data_points['lat'],
-        c=f_data_points[s_value],
-        cmap=plt.get_cmap('Oranges'),
-        vmin=n_vmin, vmax=n_vmax,
-        s=40, edgecolors='black', linewidths=0.4,
-        transform=projection, zorder=5
-    )
-
-    import cartopy.feature as cfeature
-    ax.add_feature(cfeature.COASTLINE, linewidth=0.8)
-    ax.add_feature(cfeature.BORDERS,   linewidth=0.5)
-    ax.add_feature(cfeature.STATES,    linewidth=0.3, linestyle=':')
-    ax.add_feature(cfeature.LAKES,     alpha=0.5)
-    ax.set_extent([n_lon_min, n_lon_max, n_lat_min, n_lat_max],
-                  crs=projection)
-
-    plt.colorbar(mesh, ax=ax, label='PM2.5 (µg/m³)', shrink=0.7)
-    ax.set_title(s_title)
-    plt.tight_layout()
-    plt.show()
+o_axis.coastlines()
+o_axis.add_feature(cartopy.feature.LAKES,   edgecolor='black', facecolor='none', linestyle='-')
+o_axis.add_feature(cartopy.feature.BORDERS, edgecolor='black', facecolor='none', linestyle='--')
+o_axis.add_feature(cartopy.feature.STATES,  edgecolor='black', facecolor='none', linestyle=':')
 ```
 
-**Example call:**
+### Example Calls
+
+Plot the time-averaged SatPM gridded field:
 
 ```python
-F_plot_map(
-    o_da=ds_satpm['PM25'].sel(time='2023-06'),
-    f_data_points=f_data_monitors_monthly,
-    s_value='PM25_monthly_mean',
-    s_title='SatPM vs Monitor Monthly Mean — June 2023',
-    n_vmin=0, n_vmax=60
-)
+F_plot_map(a_data_plot=a_data_SatPM['PM25_filtered'],
+           n_lat_min=n_lat_min,
+           n_lat_max=n_lat_max,
+           n_lon_min=n_lon_min,
+           n_lon_max=n_lon_max,
+           Colorbar_Label='PM$_{2.5}$ [µg/m$^{3}$]',
+           Plot_Title=f'SatPM\n(Average {t_start} to {t_end})',
+           Colorbar_Limits=[0, 40])
+```
+
+Overlay the MERRA-2 CNN gridded field with monitor point observations:
+
+```python
+F_plot_map(a_data_plot=a_data_MERRA2_CNN['PM25_filtered'],
+           a_data_plot_point=f_data_monitors['PM25_filtered'],
+           n_lat_min=n_lat_min,
+           n_lat_max=n_lat_max,
+           n_lon_min=n_lon_min,
+           n_lon_max=n_lon_max,
+           Colorbar_Label='PM$_{2.5}$ [µg/m$^{3}$]',
+           Plot_Title=f'Comparing MERRA-2 CNN to Monitors\n(Average {t_start} to {t_end})',
+           Colorbar_Limits=[0, 40])
 ```
 
 <Tip>
-Set `n_vmax` to the 95th percentile of the data rather than a fixed value when comparing across very different seasons or regions. This prevents most of the colormap being washed out by a handful of extreme events.
+Set `Colorbar_Limits` to the 95th percentile of the data rather than a fixed value when comparing across very different seasons or regions. This prevents most of the colormap from being washed out by a handful of extreme events.
 </Tip>
 
 ---
 
 ## Scatter Plot: Satellite vs. Monitor Comparison
 
-Seaborn's `scatterplot` is used to plot paired (monitor, model) values, colored by a third dimension — commonly `local_hour_of_day` to reveal diurnal bias patterns, or `lat` to check for latitudinal gradients.
+Seaborn's `scatterplot` is used to plot paired (monitor, model) values, colored by a third dimension. The notebook uses `o_ax = sns.scatterplot(...)` directly — there is no wrapping `plt.subplots()` call; the returned axes object is used for all subsequent formatting.
 
-### Colored by Hour of Day
+### Hourly Comparison — Colored by Hour of Day
+
+The hourly scatter uses `local_hour_of_day` as the hue and draws a 1:1 reference line spanning `[0, 200]`:
 
 ```python
 import seaborn as sns
-import matplotlib.pyplot as plt
 
-fig, ax = plt.subplots(figsize=(6, 6))
-
-sns.scatterplot(
-    data=f_data_combined_gridded,
-    x='Average',          # monitor value (x-axis)
-    y='MERRA2_CNN',       # model estimate (y-axis)
-    hue='local_hour_of_day',
-    palette='twilight_shifted',
-    alpha=0.5,
-    edgecolor='none',
-    ax=ax
-)
-
-# 1:1 reference line
-ax.plot([0, 200], [0, 200], 'k--', linewidth=1, label='1:1 line')
-
-ax.set_xlabel('Monitor PM2.5 (µg/m³)')
-ax.set_ylabel('MERRA-2 CNN PM2.5 (µg/m³)')
-ax.set_title('MERRA-2 CNN vs. Monitor — Hourly Grid Averages')
-ax.set_xlim(0, 80)
-ax.set_ylim(0, 80)
-ax.legend(title='Hour of Day', bbox_to_anchor=(1.05, 1), loc='upper left')
-plt.tight_layout()
-plt.show()
+o_ax = sns.scatterplot(data=f_data_combined_gridded.dropna(),
+                       x='Average',
+                       y='MERRA2_CNN',
+                       hue='local_hour_of_day')
+o_ax.plot([0, 200], [0, 200], 'k--')
+o_ax.legend(title='Local Hour of Day')
+o_ax.set_xlabel('Monitor Hourly Average PM$_{2.5}$ [$\mu$g/m$^{3}$]')
+o_ax.set_ylabel('MERRA-2 CNN Hourly Average PM$_{2.5}$ [$\mu$g/m$^{3}$]')
+o_ax.set_title('Hourly comparison: MERRA-2 CNN v. Ground Monitors')
 ```
 
-### Colored by Latitude
+### Daily Comparison — Colored by Latitude
+
+The daily scatter uses `lat_grid` as the hue and draws a 1:1 reference line spanning `[0, 100]`:
 
 ```python
-fig, ax = plt.subplots(figsize=(6, 6))
-
-sns.scatterplot(
-    data=f_data_combined_gridded.reset_index(),
-    x='Average',
-    y='MERRA2_CNN',
-    hue='lat_grid',
-    palette='coolwarm',
-    alpha=0.5,
-    edgecolor='none',
-    ax=ax
-)
-
-ax.plot([0, 200], [0, 200], 'k--', linewidth=1, label='1:1 line')
-ax.set_xlabel('Monitor PM2.5 (µg/m³)')
-ax.set_ylabel('MERRA-2 CNN PM2.5 (µg/m³)')
-ax.set_title('MERRA-2 CNN vs. Monitor — Colored by Latitude')
-ax.legend(title='Latitude (°N)', bbox_to_anchor=(1.05, 1), loc='upper left')
-plt.tight_layout()
-plt.show()
+o_ax = sns.scatterplot(data=f_data_combined_gridded_daily.dropna(),
+                       x='Average',
+                       y='MERRA2_CNN',
+                       hue='lat_grid')
+o_ax.plot([0, 100], [0, 100], 'k--')
+o_ax.legend(title='Latitude')
+o_ax.set_xlabel('Monitor Daily Average PM$_{2.5}$ [$\mu$g/m$^{3}$]')
+o_ax.set_ylabel('MERRA-2 CNN Daily Average PM$_{2.5}$ [$\mu$g/m$^{3}$]')
+o_ax.set_title('Daily comparison: MERRA-2 CNN v. Ground Monitors')
 ```
 
 <Note>
-The 1:1 reference line is drawn with coordinates `[0, 200]` on both axes so that it spans any realistic PM2.5 range. Adjust these bounds to match your domain's observed concentration range.
+The 1:1 reference line coordinates differ between the hourly scatter (`[0, 200]`) and the daily scatter (`[0, 100]`), reflecting the wider dynamic range possible in hourly vs. daily-averaged PM2.5.
 </Note>
 
 ---
@@ -177,85 +143,52 @@ The diel (diurnal) cycle plot shows the median PM2.5 for each hour of day (0–2
 
 ### Compute the Diel Statistics
 
+All monitor and model diel statistics are stored in a single DataFrame. Note the MERRA-2 CNN IQR columns use distinct names with the `MERRA2_CNN_` prefix:
+
 ```python
-f_data_combined_gridded_by_timeofday = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['Average']]
-    .median()
-)
-f_data_combined_gridded_by_timeofday['75th_percentile'] = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['Average']]
-    .quantile(0.75)
-)
-f_data_combined_gridded_by_timeofday['25th_percentile'] = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['Average']]
-    .quantile(0.25)
-)
+f_data_combined_gridded_by_timeofday = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].median()
+f_data_combined_gridded_by_timeofday['Count'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].count()
+f_data_combined_gridded_by_timeofday['75th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.75)
+f_data_combined_gridded_by_timeofday['25th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.25)
+
+f_data_combined_gridded_by_timeofday['MERRA2_CNN'] = f_data_combined_gridded.groupby('local_hour_of_day')[['MERRA2_CNN']].median()
+f_data_combined_gridded_by_timeofday['MERRA2_CNN_75th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['MERRA2_CNN']].quantile(0.75)
+f_data_combined_gridded_by_timeofday['MERRA2_CNN_25th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['MERRA2_CNN']].quantile(0.25)
 ```
 
 ### Plot Monitor and Model Together
+
+The figure uses `plt.figure()` / `add_subplot()` (not `plt.subplots()`). Monitor elements use `color='black'`; MERRA-2 CNN elements use `color='red'`:
 
 ```python
 import numpy as np
 import matplotlib.pyplot as plt
 
-# Model diel statistics (same groupby on MERRA2_CNN column)
-f_model_by_tod = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['MERRA2_CNN']]
-    .median()
-)
-f_model_by_tod['75th_percentile'] = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['MERRA2_CNN']]
-    .quantile(0.75)
-)
-f_model_by_tod['25th_percentile'] = (
-    f_data_combined_gridded
-    .groupby('local_hour_of_day')[['MERRA2_CNN']]
-    .quantile(0.25)
-)
-
-hours = np.arange(0, 24)
-
-o_fig = plt.figure(figsize=(10, 4))
+o_fig = plt.figure()
 o_ax = o_fig.add_subplot()
 
 # Monitor IQR band and median
-o_ax.fill_between(
-    hours,
-    f_data_combined_gridded_by_timeofday['25th_percentile'],
-    f_data_combined_gridded_by_timeofday['75th_percentile'],
-    color='black', alpha=0.25, label='Monitor IQR'
-)
-o_ax.plot(
-    hours,
-    f_data_combined_gridded_by_timeofday['Average'],
-    color='black', label='Monitor Median'
-)
+o_ax.fill_between(np.arange(0, 24),
+                  f_data_combined_gridded_by_timeofday['25th_percentile'],
+                  f_data_combined_gridded_by_timeofday['75th_percentile'],
+                  color='black', alpha=0.25)
+o_ax.plot(np.arange(0, 24),
+          f_data_combined_gridded_by_timeofday['Average'],
+          color='black', label='Monitor Median')
 
-# Model IQR band and median
-o_ax.fill_between(
-    hours,
-    f_model_by_tod['25th_percentile'],
-    f_model_by_tod['75th_percentile'],
-    color='darkorange', alpha=0.25, label='MERRA-2 CNN IQR'
-)
-o_ax.plot(
-    hours,
-    f_model_by_tod['MERRA2_CNN'],
-    color='darkorange', label='MERRA-2 CNN Median'
-)
+# MERRA-2 CNN IQR band and median
+o_ax.fill_between(np.arange(0, 24),
+                  f_data_combined_gridded_by_timeofday['MERRA2_CNN_25th_percentile'],
+                  f_data_combined_gridded_by_timeofday['MERRA2_CNN_75th_percentile'],
+                  color='red', alpha=0.25)
+o_ax.plot(np.arange(0, 24),
+          f_data_combined_gridded_by_timeofday['MERRA2_CNN'],
+          color='red', label='MERRA-2 CNN Median')
 
-o_ax.set_xlabel('Local Hour of Day')
-o_ax.set_ylabel('PM2.5 (µg/m³)')
-o_ax.set_title('Diel Cycle of PM2.5 — Grid-Averaged Monitors vs. MERRA-2 CNN')
-o_ax.set_xticks(hours)
 o_ax.legend()
-plt.tight_layout()
-plt.show()
+o_ax.set_xlabel('Local Hour of Day')
+o_ax.set_ylabel('Diel PM$_{2.5}$ [$\mu$g/m$^{3}$]')
+o_ax.set_title('Diel Cycle comparison: MERRA-2 CNN v. Ground Monitors')
 ```
 
 <Tip>
@@ -266,39 +199,28 @@ Because the x-axis represents hours 0–23, set `o_ax.set_xticks(np.arange(0, 24
 
 ## Time Series — Single Grid Cell
 
-A wide-format line plot (figsize `(15, 5)`) shows daily PM2.5 over the full study period for one selected grid cell. This is particularly useful for spotting pollution episodes and checking whether the model captures their timing.
+A wide-format line plot (`figsize=(15, 5)`) shows daily PM2.5 over the full study period for one selected grid cell. The figure uses `plt.figure()` / `add_subplot()` (not `plt.subplots()`). Monitor data are plotted in black with the label `'Monitor Average'`; MERRA-2 CNN data in red with the label `'MERRA-2 CNN Average'`:
 
 ```python
 import matplotlib.pyplot as plt
 
-# Select grid cell
-lat_cell = 24.0
-lon_cell = -81.25
+o_fig = plt.figure(figsize=(15, 5))
+o_ax = o_fig.add_subplot()
 
-f_cell = f_data_combined_gridded_daily[
-    (f_data_combined_gridded_daily['lat_grid'] == lat_cell) &
-    (f_data_combined_gridded_daily['lon_grid'] == lon_cell)
-].set_index('local_day').sort_index()
+o_ax.plot(f_data_combined_gridded_daily_at_Location.index,
+          f_data_combined_gridded_daily_at_Location['Average'],
+          color='black', label='Monitor Average')
+o_ax.plot(f_data_combined_gridded_daily_at_Location.index,
+          f_data_combined_gridded_daily_at_Location['MERRA2_CNN'],
+          color='red', label='MERRA-2 CNN Average')
 
-fig, ax = plt.subplots(figsize=(15, 5))
-
-ax.plot(f_cell.index, f_cell['Average'],
-        color='black', linewidth=1.2, label='Monitor (gridded avg)')
-ax.plot(f_cell.index, f_cell['MERRA2_CNN'],
-        color='darkorange', linewidth=1.2, label='MERRA-2 CNN')
-ax.axhline(n_threshold, color='red', linestyle='--', linewidth=0.8,
-           label=f'{n_threshold} µg/m³ threshold')
-
-ax.set_xlabel('Date')
-ax.set_ylabel('PM2.5 (µg/m³)')
-ax.set_title(f'Daily PM2.5 — Grid Cell ({lat_cell}°N, {lon_cell}°E)')
-ax.legend()
-plt.tight_layout()
-plt.show()
+o_ax.legend()
+o_ax.set_ylabel('Daily Average PM$_{2.5}$ [$\mu$g/m$^{3}$]')
+o_ax.set_title(f'Location: {s_location}')
 ```
 
 <Warning>
-If the selected grid cell has no observations (because no monitor falls within 0.25° lat or 0.3125° lon of the target point, or because all hours failed the `n_minimum_samples_per_grid` filter), `f_cell` will be empty and the plot will be blank. Inspect `f_data_combined_gridded_daily[['lat_grid','lon_grid']].drop_duplicates()` first to identify populated cells.
+If the selected grid cell has no observations (because no monitor falls within 0.25° lat or 0.3125° lon of the target point, or because all hours failed the `n_minimum_samples_per_grid` filter), `f_data_combined_gridded_daily_at_Location` will be empty and the plot will be blank. Inspect `f_data_combined_gridded_daily[['lat_grid','lon_grid']].drop_duplicates()` first to identify populated cells.
 </Warning>
 
 ---
@@ -308,16 +230,15 @@ If the selected grid cell has no observations (because no monitor falls within 0
 Use this checklist when reviewing each figure before including it in a report.
 
 <Accordion title="Spatial map checklist">
-- [ ] Color scale `vmin`/`vmax` appropriate for the season and region (not driven by outliers)
-- [ ] Point markers visible at the map scale (adjust `s=` scatter size if needed)
-- [ ] Colorbar labeled with units (µg/m³)
-- [ ] Title includes dataset name, statistic, and time period
+- [ ] `Colorbar_Limits` appropriate for the season and region (not driven by outliers)
+- [ ] Point markers visible at the map scale (adjust `n_pointsize` if needed)
+- [ ] `Colorbar_Label` set with units (e.g., `'PM$_{2.5}$ [µg/m$^{3}$]'`)
+- [ ] `Plot_Title` includes dataset name, statistic, and time period
 - [ ] Domain extent matches `[n_lon_min, n_lon_max, n_lat_min, n_lat_max]`
 </Accordion>
 
 <Accordion title="Scatter plot checklist">
-- [ ] 1:1 line drawn with `ax.plot([0,200],[0,200],'k--')`
-- [ ] Axes limits identical on x and y (square aspect ratio)
+- [ ] 1:1 line drawn with `o_ax.plot([0,200],[0,200],'k--')` for hourly or `[0,100]` for daily
 - [ ] Hue variable (hour-of-day or latitude) shown in legend
 - [ ] R² and Bias from `F_compute_metrics` annotated on figure or reported in caption
 </Accordion>
@@ -325,13 +246,14 @@ Use this checklist when reviewing each figure before including it in a report.
 <Accordion title="Diel cycle checklist">
 - [ ] IQR shading drawn with `fill_between` before the median line so the line is not obscured
 - [ ] X-axis runs 0–23 with readable tick labels
-- [ ] Both monitor and model plotted on the same axes for direct comparison
+- [ ] Both monitor (`color='black'`) and model (`color='red'`) plotted on the same axes
 - [ ] Y-axis starts at 0 unless negative values are present
 </Accordion>
 
 <Accordion title="Time series checklist">
 - [ ] Figure width ≥ 15 inches to avoid crowded x-axis dates
-- [ ] Regulatory threshold line included at `n_threshold`
-- [ ] X-axis date format legible (use `fig.autofmt_xdate()` if labels overlap)
-- [ ] Grid cell coordinates stated in the title
+- [ ] Monitor line uses `color='black'`, label `'Monitor Average'`
+- [ ] MERRA-2 CNN line uses `color='red'`, label `'MERRA-2 CNN Average'`
+- [ ] X-axis date format legible (use `o_fig.autofmt_xdate()` if labels overlap)
+- [ ] Grid cell or location name stated in the title via `s_location`
 </Accordion>

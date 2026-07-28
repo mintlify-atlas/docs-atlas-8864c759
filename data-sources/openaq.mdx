@@ -141,15 +141,18 @@ The plot below (reproduced from the notebook) illustrates the difference at the 
 ```python
 import matplotlib.pyplot as plt
 
-f_openaq_site = f_data_monitors_OpenAQ.loc[(-33.464142, -70.660797)]
-f_sinca_site  = f_data_monitors_SINCA.loc[(-33.464142, -70.660797)]
+n_monitor_lat, n_monitor_lon = -33.464142, -70.660797
 
-fig, ax = plt.subplots(figsize=(15, 5))
-ax.plot(f_openaq_site.index, f_openaq_site['PM2.5'], color='blue',   label='OpenAQ')
-ax.plot(f_sinca_site.index,  f_sinca_site['PM2.5'],  color='orange', label='SINCA')
-ax.set_ylabel('PM$_{2.5}$ [µg/m$^{3}$]')
-ax.set_title("Parque O'Higgins — OpenAQ vs SINCA")
-ax.legend()
+f_data_monitors_OpenAQ_at_site = f_data_monitors_OpenAQ.loc[(n_monitor_lat, n_monitor_lon)]
+f_data_monitors_SINCA_at_site  = f_data_monitors_SINCA.loc[(n_monitor_lat, n_monitor_lon)]
+
+o_fig = plt.figure(figsize=(15, 5))
+o_ax  = o_fig.add_subplot(111)
+o_ax.plot(f_data_monitors_OpenAQ_at_site.index, f_data_monitors_OpenAQ_at_site['PM2.5'], color='blue',   label='Data from OpenAQ')
+o_ax.plot(f_data_monitors_SINCA_at_site.index,  f_data_monitors_SINCA_at_site['PM2.5'],  color='orange', label='Data from SINCA')
+o_ax.set_ylabel('PM$_{2.5}$ [µg/m$^{3}$]')
+o_ax.set_title("Parque O'Higgins — OpenAQ vs SINCA")
+o_ax.legend()
 ```
 
 <Note>

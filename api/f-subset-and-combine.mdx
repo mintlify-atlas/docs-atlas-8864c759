@@ -93,7 +93,7 @@ Use this function at the very beginning of a notebook session, right after you h
 
 ## Return Value
 
-<ResponseField name="a_data" type="xarray.Dataset">
+<ResponseField name="a_data" type="xarray.Dataset | xarray.DataArray">
   An `xarray.Dataset` (or `DataArray`) containing all variables from the
   source files, trimmed to the specified spatial bounding box and time window.
   Dimension coordinates are `lat`, `lon`, and `time` (or the custom names
@@ -131,7 +131,7 @@ def time_from_filename(path):
     return np.datetime64(f'{m.group(1)}-{m.group(2)}')
 
 # 5. Load, combine, and clip
-a_data = F_subset_and_combine(
+a_data_SatPM = F_subset_and_combine(
     l_files          = l_files,
     n_lon_min        = n_lon_min,
     n_lat_min        = n_lat_min,
@@ -142,7 +142,7 @@ a_data = F_subset_and_combine(
     F_time_from_file = time_from_filename,
 )
 
-print(a_data)
+print(a_data_SatPM)
 # <xarray.Dataset>
 # Dimensions:  (lat: 12, lon: 12, time: 12)
 # ...

@@ -1,7 +1,7 @@
 ---
-title: "SatPM V6.GL.03 Monthly Global PM2.5 Estimates"
+title: "SatPM V6.GL.03 Global Monthly Satellite PM2.5 Estimates"
 sidebarTitle: "SatPM V6.GL.03"
-description: "Download and process the SatPM V6.GL.03 global monthly satellite-derived PM2.5 product from AWS S3 using Python and xarray."
+description: "Download and process the SatPM V6.GL.03 global monthly satellite-derived PM2.5 product from AWS S3 using Python and xarray in the ARSET 2026 case study."
 ---
 
 The **SatPM V6.GL.03** product provides global, monthly average near-surface PM₂.₅ concentrations derived from satellite aerosol observations using a convolutional neural network (CNN) model. Files are distributed as NetCDF (`.nc`) through a public AWS S3 bucket, one file per calendar month, and each file contains a single time slice identified by its filename rather than an embedded time coordinate. In the ARSET 2026 case study this product serves as the primary monthly satellite estimate, compared against hourly ground monitor data to evaluate spatial and temporal agreement over central Chile.

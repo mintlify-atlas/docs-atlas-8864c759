@@ -33,11 +33,11 @@ support the homework exercises.
 </ParamField>
 
 <ParamField path="s_time" type="str" default="'time_month_start'">
-  Name of the column (not index level) used to group data for temporal
-  correlation. This column should contain the time coordinate of each
-  observation, typically a monthly or daily timestamp. The default
-  `'time_month_start'` matches the column name produced by the case-study
-  data-processing workflow.
+  Name of the **time index level** in the three-level `(lat, lon, time)`
+  MultiIndex. This is used to identify unique time steps for temporal
+  correlation and for grouping data by time period. The default
+  `'time_month_start'` matches the time index level name used in the
+  case-study data-processing workflow.
 </ParamField>
 
 <ParamField path="s_value" type="str" default="'Average'">
@@ -99,7 +99,7 @@ import glob
 # --- Step 1: Load satellite data ---
 l_files = sorted(glob.glob('/data/SatPM2.5/monthly/SatPM_2023*.nc'))
 
-a_sat = F_subset_and_combine(
+a_data_SatPM = F_subset_and_combine(
     l_files   = l_files,
     n_lon_min = -74.0, n_lat_min = -39.0,
     n_lon_max = -71.0, n_lat_max = -36.0,
@@ -109,7 +109,7 @@ a_sat = F_subset_and_combine(
 )
 
 # --- Step 2: Retrieve ground observations ---
-f_obs = F_get_OpenAQ_from_API(
+f_data_monitors_OpenAQ = F_get_OpenAQ_from_API(
     n_lon_min = -74.0, n_lat_min = -39.0,
     n_lon_max = -71.0, n_lat_max = -36.0,
     t_start   = np.datetime64('2023-01-01'),
@@ -118,12 +118,12 @@ f_obs = F_get_OpenAQ_from_API(
 
 # --- Step 3: Collocate and average to monthly means ---
 # (collocation details handled in the case-study notebook)
-# f_merged has columns: 'Average' (observed), 'SatPM' (estimated),
-# 'time_month_start', and a (lat, lon, time) MultiIndex
+# f_data_combined_gridded has columns: 'Average' (observed), 'SatPM' (estimated),
+# and a (lat, lon, time_month_start) MultiIndex
 
 # --- Step 4: Compute metrics ---
 d_metrics = F_compute_metrics(
-    f_data     = f_merged,
+    f_data     = f_data_combined_gridded,
     s_time     = 'time_month_start',
     s_value    = 'Average',
     s_estimate = 'SatPM',
@@ -150,7 +150,7 @@ results = {}
 
 for product_name, col_name in products.items():
     results[product_name] = F_compute_metrics(
-        f_data     = f_merged,
+        f_data     = f_data_combined_gridded,
         s_estimate = col_name,
         b_print    = False,   # suppress per-iteration output
     )

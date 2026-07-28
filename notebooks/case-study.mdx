@@ -1,7 +1,7 @@
 ---
 title: "Case Study: Chile Megafires PM2.5 Analysis (Feb 2023)"
 sidebarTitle: Case Study
-description: Walk through the Chile case study notebook — downloading SatPM and MERRA-2 CNN data, scraping SINCA monitors, and comparing satellite PM2.5 estimates against ground truth during the February 2023 megafires.
+description: Download SatPM and MERRA-2 CNN data, scrape SINCA monitors, and compare satellite PM2.5 against ground truth during the February 2023 Chile megafires.
 ---
 
 This notebook-based case study applies the full satellite PM₂.₅ analysis workflow to one of South America's most dramatic recent air-quality events: the **February 2023 Central Chile megafires**. Working with the SatPM V6.GL.03 monthly product and the hourly MERRA-2 CNN dataset, you will download data, compare them to ground monitors sourced directly from Chile's SINCA network, and perform a suite of map, time-series, and statistical analyses across a domain spanning Santiago to Concepción.
@@ -317,22 +317,35 @@ Direct hourly comparison is possible because MERRA-2 CNN provides hourly output.
 ```python
 n_minimum_samples_per_grid = 3
 
+# Create a new data frame for helping to compute the grid averages:
 f_data_monitors_gridded = f_data_monitors.copy().reset_index()
 
-# Snap each monitor to the nearest MERRA-2 grid centre:
+# Assign each monitor to the nearest MERRA-2 grid centre:
 f_data_monitors_gridded['lat_grid'] = round(f_data_monitors_gridded['lat'] / 0.5)  * 0.5
 f_data_monitors_gridded['lon_grid'] = round(f_data_monitors_gridded['lon'] / 0.625) * 0.625
 
-# Aggregate by grid cell and hour:
+# Group by grid cell and hour — compute count, mean, and standard deviation:
 f_data_combined_gridded = (
     f_data_monitors_gridded
     .groupby(['lat_grid', 'lon_grid', 'time'])[['PM25_filtered']]
-    .agg(['count', 'mean', 'std'])
+    .count()
+    .rename(columns={'PM25_filtered': 'Count'})
 )
+f_data_combined_gridded['Average'] = (
+    f_data_monitors_gridded
+    .groupby(['lat_grid', 'lon_grid', 'time'])[['PM25_filtered']]
+    .mean()
+)
+f_data_combined_gridded['StDev'] = (
+    f_data_monitors_gridded
+    .groupby(['lat_grid', 'lon_grid', 'time'])[['PM25_filtered']]
+    .std()
+)
+
 # Enforce the minimum-samples filter:
 f_data_combined_gridded = (
     f_data_combined_gridded
-    .where(f_data_combined_gridded[('PM25_filtered', 'count')] >= n_minimum_samples_per_grid)
+    .where(f_data_combined_gridded['Count'] >= n_minimum_samples_per_grid)
     .dropna()
 )
 ```

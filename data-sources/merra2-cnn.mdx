@@ -1,7 +1,7 @@
 ---
-title: "MERRA-2 CNN Hourly Surface PM2.5 (HAQAST)"
+title: "MERRA-2 CNN Hourly Near-Surface PM2.5 Product (HAQAST)"
 sidebarTitle: "MERRA-2 CNN"
-description: "Access the NASA MERRA2_CNN_HAQAST_PM25 hourly PM2.5 product via earthaccess, apply quality flags, and compare to ground monitors."
+description: "Access the NASA MERRA2_CNN_HAQAST_PM25 hourly PM2.5 product via earthaccess, apply QFLAG quality filters, and compare to ground-level monitors."
 ---
 
 The **MERRA2_CNN_HAQAST_PM25** product provides hourly, global estimates of near-surface PM₂.₅ concentrations derived by applying a convolutional neural network to NASA's Modern-Era Retrospective analysis for Research and Applications Version 2 (MERRA-2) reanalysis fields. The native grid is the MERRA-2 atmospheric grid: **0.5° latitude × 0.625° longitude**. Unlike the monthly SatPM product, MERRA-2 CNN resolves the full diel (24-hour) cycle, making it suitable for hourly comparison with ground monitors and for investigating episodic events such as the February 2023 Chilean megafires.
@@ -164,11 +164,11 @@ a_data_MERRA2_CNN.sel(
 One advantage of the hourly MERRA-2 CNN product is the ability to examine how well the model reproduces the diel pattern observed at monitors. Median and inter-quartile ranges by local hour of day reveal systematic biases in the boundary-layer parameterisation:
 
 ```python
-f_diel = f_data_combined_gridded.groupby('local_hour_of_day')[['Average', 'MERRA2_CNN']].median()
-f_diel['75th_pct'] = (
-    f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.75)
-)
-f_diel['25th_pct'] = (
-    f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.25)
-)
+f_data_combined_gridded_by_timeofday = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].median()
+f_data_combined_gridded_by_timeofday['Count'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].count()
+f_data_combined_gridded_by_timeofday['75th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.75)
+f_data_combined_gridded_by_timeofday['25th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['Average']].quantile(0.25)
+f_data_combined_gridded_by_timeofday['MERRA2_CNN'] = f_data_combined_gridded.groupby('local_hour_of_day')[['MERRA2_CNN']].median()
+f_data_combined_gridded_by_timeofday['MERRA2_CNN_75th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['MERRA2_CNN']].quantile(0.75)
+f_data_combined_gridded_by_timeofday['MERRA2_CNN_25th_percentile'] = f_data_combined_gridded.groupby('local_hour_of_day')[['MERRA2_CNN']].quantile(0.25)
 ```

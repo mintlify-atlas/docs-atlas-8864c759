@@ -209,7 +209,7 @@ def _parse_sinca_hourly(raw_text: str) -> pd.DataFrame
   |--------|-------------|
   | `datetime_local` | Local Chile time as a `datetime` object |
   | `PM2.5` | PM2.5 concentration in µg/m³ (best available validation tier) |
-  | `status` | Data quality label: `'validated'`, `'preliminary'`, or `'not_validated'` |
+  | `status` | Data quality label: `'validated'`, `'preliminary'`, `'not_validated'`, or `'no_data'` |
 </ResponseField>
 
 ---
@@ -324,7 +324,7 @@ n_lat_min, n_lat_max = -39.0, -36.0
 t_start = np.datetime64('2023-01-01')
 t_end   = np.datetime64('2023-12-31')
 
-f_sinca = F_get_SINCA_from_web(
+f_data_monitors_SINCA = F_get_SINCA_from_web(
     n_lon_min = n_lon_min,
     n_lat_min = n_lat_min,
     n_lon_max = n_lon_max,
@@ -333,8 +333,8 @@ f_sinca = F_get_SINCA_from_web(
     t_end     = t_end,
 )
 
-if f_sinca is not None:
-    print(f_sinca.head())
+if f_data_monitors_SINCA is not None:
+    print(f_data_monitors_SINCA.head())
     #                                    PM2.5
     # lat      lon      time
     # -36.827 -73.049  2023-01-01 00:00   14.3
@@ -350,11 +350,13 @@ concatenated for a more complete ground-observation dataset:
 ```python
 import pandas as pd
 
-f_obs_combined = pd.concat([f_openaq, f_sinca])
-f_obs_combined = f_obs_combined[~f_obs_combined.index.duplicated(keep='first')]
+f_data_monitors_combined = pd.concat([f_data_monitors_OpenAQ, f_data_monitors_SINCA])
+f_data_monitors_combined = f_data_monitors_combined[
+    ~f_data_monitors_combined.index.duplicated(keep='first')
+]
 
 d_metrics = F_compute_metrics(
-    f_data     = f_merged_combined,
+    f_data     = f_data_combined_gridded,
     s_value    = 'Average',
     s_estimate = 'SatPM',
 )

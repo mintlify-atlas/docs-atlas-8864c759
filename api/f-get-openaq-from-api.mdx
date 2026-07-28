@@ -128,7 +128,7 @@ n_lat_min, n_lat_max = -39.0, -36.0
 t_start = np.datetime64('2023-01-01')
 t_end   = np.datetime64('2023-01-31')
 
-f_obs = F_get_OpenAQ_from_API(
+f_data_monitors_OpenAQ = F_get_OpenAQ_from_API(
     n_lon_min   = n_lon_min,
     n_lat_min   = n_lat_min,
     n_lon_max   = n_lon_max,
@@ -140,8 +140,8 @@ f_obs = F_get_OpenAQ_from_API(
     b_lowcost   = False,
 )
 
-if f_obs is not None:
-    print(f_obs.head())
+if f_data_monitors_OpenAQ is not None:
+    print(f_data_monitors_OpenAQ.head())
     #                                    PM2.5
     # lat      lon      time
     # -37.4697 -72.3531 2023-01-01 00:00   8.2
@@ -181,7 +181,7 @@ f_multi = F_get_OpenAQ_from_API(
   `.head()`, `.merge()`, or passing the result to `F_compute_metrics`.
 
   ```python
-  if f_obs is None:
+  if f_data_monitors_OpenAQ is None:
       print("No OpenAQ data found for this region/period.")
   ```
 </Warning>

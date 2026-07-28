@@ -1,16 +1,16 @@
 ---
 title: "F_plot_map: Gridded & Point Data Map Visualisation"
 sidebarTitle: "Plot Map"
-description: "Render gridded xarray or point-based pandas data on a geographic map with coastlines, political borders, a colour scale, and lat/lon gridlines."
+description: "Render gridded xarray or point-based pandas data on a Cartopy map with coastlines, lakes, borders, state lines, a colour scale, and lat/lon gridlines."
 ---
 
 `F_plot_map` is the primary visualisation utility in the ARSET PM2.5 workflow.
 It can render **gridded satellite or model data** (passed as an `xarray`
 object), **point observations** from ground monitors (passed as a `pandas`
 DataFrame), or both simultaneously on a single geographic map. The function
-wraps `cartopy` and `matplotlib` to draw coastlines, political borders, and
-latitude/longitude gridlines automatically, so you can produce publication-
-ready maps with a single call.
+wraps `cartopy` and `matplotlib` to draw coastlines, lakes, political borders,
+state boundaries, and latitude/longitude gridlines automatically, so you can
+produce publication-ready maps with a single call.
 
 Use `F_plot_map` after loading data with `F_subset_and_combine` or
 `F_get_OpenAQ_from_API` to inspect spatial patterns, identify outliers, or
@@ -118,9 +118,10 @@ layered maps incrementally.
 </ParamField>
 
 <ParamField path="b_shapefiles" type="bool" default="True">
-  If `True`, Natural Earth coastlines and country borders are overlaid on the
-  map using `cartopy.feature`. Set to `False` for a plain data-only plot or
-  when working offline without the Natural Earth data files.
+  If `True`, the following Natural Earth features are overlaid on the map
+  using `cartopy.feature`: **coastlines**, **lakes**, **country borders**,
+  and **state/province boundaries**. Set to `False` for a plain data-only
+  plot or when working offline without the Natural Earth data files.
 </ParamField>
 
 ---
@@ -151,11 +152,11 @@ layered maps incrementally.
 ```python
 import matplotlib.pyplot as plt
 
-# Select a single monthly mean from the combined dataset
-a_slice = a_data['SatPM'].sel(time='2023-06', method='nearest')
+# Select a single monthly mean slice from the SatPM dataset
+a_data_SatPM_slice = a_data_SatPM['PM25_filtered'].sel(time='2023-06', method='nearest')
 
 fig, ax, pc = F_plot_map(
-    a_data_plot      = a_slice,
+    a_data_plot      = a_data_SatPM_slice,
     n_lat_min        = -39.0,
     n_lat_max        = -36.0,
     n_lon_min        = -74.0,
@@ -173,24 +174,24 @@ fig, ax, pc = F_plot_map(
 ```python
 # First layer: gridded satellite data (suppress show)
 fig, ax, pc = F_plot_map(
-    a_data_plot      = a_slice,
+    a_data_plot      = a_data_SatPM['PM25_filtered'],
     n_lat_min        = -39.0,
     n_lat_max        = -36.0,
     n_lon_min        = -74.0,
     n_lon_max        = -71.0,
     Colorbar_Label   = 'PM₂.₅ (µg/m³)',
-    Colorbar_Limits  = [0, 40],
+    Colorbar_Limits  = [0, 50],
     SHOW             = False,
 )
 
-# Second layer: ground monitor points reuse the same figure/axis
+# Second layer: overlay ground monitor points on the same figure/axis
 fig, ax, pc = F_plot_map(
-    a_data_plot_point  = f_obs_monthly_mean,
+    a_data_plot_point  = f_data_monitors['PM25_filtered'],
     n_lat_min          = -39.0,
     n_lat_max          = -36.0,
     n_lon_min          = -74.0,
     n_lon_max          = -71.0,
-    Colorbar_Limits    = [0, 40],
+    Colorbar_Limits    = [0, 50],
     n_pointsize        = 60,
     o_figure           = fig,
     o_axis             = ax,
@@ -204,7 +205,7 @@ fig, ax, pc = F_plot_map(
 
 ```python
 fig, ax, pc = F_plot_map(
-    a_data_plot     = a_slice,
+    a_data_plot     = a_data_SatPM['PM25_filtered'],
     Colorbar_Limits = [0, 50],
     SHOW            = False,
 )
@@ -232,7 +233,8 @@ fig.savefig('biobio_pm25_june2023.png', dpi=150, bbox_inches='tight')
   `b_shapefiles=True` (the default) requires the `cartopy` package and its
   Natural Earth data to be installed. In restricted compute environments
   without internet access, pre-download the Natural Earth shapefiles or set
-  `b_shapefiles=False` to skip border and coastline rendering.
+  `b_shapefiles=False` to skip coastline, lake, border, and state boundary
+  rendering.
 </Note>
 
 ---
