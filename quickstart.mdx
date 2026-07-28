@@ -1,47 +1,187 @@
 ---
-title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+title: "Run Your First PM2.5 Notebook in Google Colab"
+sidebarTitle: "Quickstart"
+description: "Open a notebook, connect Google Drive, authenticate with NASA Earthdata and OpenAQ, and plot your first PM2.5 map in under ten minutes."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
-
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+The fastest path to running these notebooks is Google Colab — no local Python installation required. All you need is a Google account, a NASA Earthdata login, and an OpenAQ API key. This guide walks you through opening the Case Study (English) notebook, completing the setup cell, and producing your first satellite PM2.5 map of south-central Chile.
 
 ## Prerequisites
 
-Before you begin, you must have:
+Before opening any notebook, make sure you have the following accounts set up. Both are free.
 
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
+<CardGroup cols={2}>
+  <Card title="NASA Earthdata Account" icon="globe" href="https://urs.earthdata.nasa.gov/">
+    Required to authenticate with `earthaccess.login()` and download MERRA-2 CNN data. Register at **urs.earthdata.nasa.gov** — approval is instant.
+  </Card>
+  <Card title="OpenAQ API Key" icon="key" href="https://docs.openaq.org/using-the-api/api-key">
+    Required to query the OpenAQ v3 API for ground-based PM2.5 monitor data. Obtain a free key at **docs.openaq.org/using-the-api/api-key**.
+  </Card>
+</CardGroup>
 
-## Get started
+<Note>
+You also need a **Google account** for Google Colab and Google Drive. If you already use Gmail, you're set.
+</Note>
+
+## Step-by-Step: Running the Case Study Notebook
 
 <Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
+  <Step title="Open the notebook in Google Colab">
+    Click the badge below to open the Case Study (English) exercise notebook directly in Google Colab. The notebook will open in your browser without signing in to GitHub.
 
-    ```bash
-    npm install your-package
-    ```
+    [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NASAARSET/PM2.5_AQ_Online_2026/blob/main/code/python/PM2_5_AQ_Online_2026_CaseStudy_EN.ipynb)
+
+    <Warning>
+    Do not run cells directly from GitHub's read-only view. Colab runs your own **copy** in the cloud — nothing you do affects the original repository.
+    </Warning>
   </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
 
-    ```bash
-    your-cli init
+  <Step title="Save a copy to your Google Drive">
+    In Colab, select **File → Save a copy in Drive**. Colab will open a new tab with your personal copy.
+
+    The notebooks suggest placing your copy at a path like:
     ```
+    /content/drive/MyDrive/Colab Notebooks/ARSET/PM25_Training_2026/
+    ```
+    You can use any path you prefer, but keeping it organized will make it easier to manage the data folders created in the next steps.
   </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
 
-    ```bash
-    your-cli start
+  <Step title="Create data folders in Google Drive">
+    Before running the setup cell, create two sub-folders inside your `PM25_Training_2026` folder:
+
+    | Folder name | Purpose |
+    |---|---|
+    | `SatPM_Data` | SatPM V6.GL.03 monthly NetCDF files |
+    | `MERRA2_CNN_Data` | MERRA-2 CNN hourly NetCDF files |
+
+    You can create these from [drive.google.com](https://drive.google.com) or from within Colab using the file browser in the left sidebar.
+  </Step>
+
+  <Step title="Run the setup cell">
+    The first code cell installs `cartopy` and `earthaccess` (which are not pre-installed in Colab), imports all other required packages, mounts your Google Drive, and prompts for credentials. Select the cell and press **Shift+Enter** (or click the ▶ button).
+
+    ```python
+    # Install & Import the required packages:
+    !pip install --quiet cartopy earthaccess
+
+    # basic packages:
+    import os
+    import getpass
+    from google.colab import drive
+    import warnings
+    warnings.filterwarnings('ignore')
+
+    # data analysis packages:
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+
+    # data access packages:
+    import earthaccess
+    import requests
+    import urllib
+    import re
+    import time
+    from urllib.parse import urljoin
+    from bs4 import BeautifulSoup
+
+    # plotting packages:
+    import matplotlib.pyplot as plt
+    import cartopy
+    import seaborn as sns
+
+    # Connect to Google Drive:
+    drive.mount('/content/drive')
+
+    # Store login information:
+    earthaccess.login()
+    s_key_openAQ = getpass.getpass('Enter OpenAQ API key:')
     ```
+
+    <Tip>
+    The `pip install` step takes roughly 60–90 seconds on a fresh Colab runtime. Subsequent runs on the same runtime are faster because packages are already installed.
+    </Tip>
+  </Step>
+
+  <Step title="Authenticate with NASA Earthdata">
+    When `earthaccess.login()` runs, it will prompt you for your **NASA Earthdata username and password** interactively in the cell output. Type your credentials and press Enter. `earthaccess` stores the session token in memory for the duration of the runtime — you will not need to re-enter credentials while the runtime stays active.
+  </Step>
+
+  <Step title="Enter your OpenAQ API key">
+    After Earthdata login completes, `getpass.getpass('Enter OpenAQ API key:')` will display a masked password prompt. Paste your OpenAQ key and press Enter. The key is stored in the variable `s_key_openAQ` and passed automatically to the `F_get_OpenAQ_from_API` function throughout the notebook.
+  </Step>
+
+  <Step title="Plot your first map">
+    Scroll to the **Define your domain of interest** section. The Case Study notebook pre-fills the Chile bounding box for you:
+
+    ```python
+    # Define the bounding box:
+    n_lat_min = -38
+    n_lat_max = -32
+    n_lon_min = -73.75
+    n_lon_max = -69.75
+
+    # Define the start and end time:
+    t_start = np.datetime64('2022-12-01 00:00:00')
+    t_end   = np.datetime64('2023-03-31 23:59:59')
+
+    # Specify the local time zone:
+    s_timezome = 'America/Santiago'
+
+    # Preview the region:
+    F_plot_map(n_lat_min=n_lat_min,
+               n_lat_max=n_lat_max,
+               n_lon_min=n_lon_min,
+               n_lon_max=n_lon_max);
+    ```
+
+    Running this cell calls the built-in `F_plot_map` function and renders a `cartopy` map with coastlines, borders, and gridlines showing your selected region. This is a fast sanity check before any data is downloaded.
   </Step>
 </Steps>
 
-<Tip>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
+## All Notebooks at a Glance
 
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+<Tabs>
+  <Tab title="Case Study">
+    | Notebook | Language | Exercise | Completed (with solutions) |
+    |---|---|---|---|
+    | Case Study | English | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NASAARSET/PM2.5_AQ_Online_2026/blob/main/code/python/PM2_5_AQ_Online_2026_CaseStudy_EN.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NASAARSET/PM2.5_AQ_Online_2026/blob/main/code/python/PM2_5_AQ_Online_2026_CaseStudy_EN_complete.ipynb) |
+    | Case Study | Español | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NASAARSET/PM2.5_AQ_Online_2026/blob/main/code/python/PM2_5_AQ_Online_2026_CaseStudy_ES.ipynb) | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NASAARSET/PM2.5_AQ_Online_2026/blob/main/code/python/PM2_5_AQ_Online_2026_CaseStudy_ES_complete.ipynb) |
+
+    The Case Study focuses on the **Chile megafires of February 2023** (bounding box pre-filled). It includes a comparison between OpenAQ and the Chilean SINCA monitoring network to illustrate how data source selection affects analysis of extreme pollution events.
+  </Tab>
+  <Tab title="Homework">
+    | Notebook | Language | Exercise | Completed (with solutions) |
+    |---|---|---|---|
+    | Homework | English | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NASAARSET/PM2.5_AQ_Online_2026/blob/main/code/python/PM2_5_AQ_Online_2026_Homework_EN.ipynb) | Available in repository |
+    | Homework | Español | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/NASAARSET/PM2.5_AQ_Online_2026/blob/main/code/python/PM2_5_AQ_Online_2026_Homework_ES.ipynb) | Available in repository |
+
+    The Homework focuses on **New Delhi, India (June–August 2019)**. The bounding-box and time-range cells contain `????` placeholders that participants fill in as part of the exercise. Target values: latitude 27.5–30°N, longitude 76–78.5°E.
+  </Tab>
+</Tabs>
+
+## Exercise vs. Completed Notebooks
+
+<CardGroup cols={2}>
+  <Card title="Exercise Notebooks" icon="pencil">
+    Contain `????` placeholders in code cells that participants fill in. These are the notebooks to use when following the training — filling in the blanks is part of the learning process. The Case Study exercise has the bounding box pre-filled; the Homework does not.
+  </Card>
+  <Card title="Completed Notebooks" icon="check">
+    Contain fully working code with all blanks filled in and representative output. Use these as a reference if you get stuck, or to verify your results. Completed versions are available for the Case Study; for the Homework, the `_Complete` versions are included in the repository.
+  </Card>
+</CardGroup>
+
+<Tip>
+If your Colab runtime disconnects or times out, you will need to re-run the setup cell to re-install packages and re-authenticate. Downloaded data files saved to Google Drive are preserved — you can re-load them using the `xr.open_dataset` and `pd.read_csv` cells in the **Analysis** section without re-downloading from NASA servers.
 </Tip>
+
+## Next Steps
+
+Once you have your first map rendered, continue through the notebook to:
+
+1. **Download SatPM data** — monthly NetCDF files are fetched directly from the SatPM S3 bucket and cached to `SatPM_Data/` in your Drive
+2. **Download MERRA-2 CNN data** — hourly files are searched and downloaded via `earthaccess`
+3. **Retrieve monitor data** — OpenAQ API returns ground-based PM2.5 hourly measurements for your bounding box
+4. **Compare and evaluate** — overlay maps, scatter plots, monthly time series, and computed metrics (bias, RMSE, R²)
+
+For a deeper explanation of the folder structure, package roles, and credential setup, see the [Environment Setup](/setup) guide.

@@ -1,0 +1,375 @@
+---
+title: "End-to-End PM2.5 Analysis Workflow Pipeline"
+sidebarTitle: "Workflow"
+description: "Complete pipeline from domain definition through data download to analysis outputs for MERRA-2 CNN and satellite PM2.5 comparison."
+---
+
+The ARSET PM2.5 training workflow connects three independently sourced datasets — satellite-derived PM2.5 (SatPM), MERRA-2 CNN reanalysis, and ground-level monitor observations — into a unified analysis pipeline. Each stage produces structured outputs that feed directly into the next, and every intermediate result can be saved and reloaded from Google Drive to support multi-session work.
+
+## 1. Define the Study Domain
+
+All downstream downloads and aggregations are scoped to a single bounding box and time window. Set these variables at the top of your notebook before running any other cells.
+
+```python
+# Spatial bounding box
+n_lat_min = 18.0
+n_lat_max = 32.0
+n_lon_min = -92.0
+n_lon_max = -75.0
+
+# Time window
+t_start = '2023-01-01'
+t_end   = '2023-12-31'
+
+# Local timezone for diel-cycle and daily-average computations
+s_timezome = 'America/Chicago'
+
+# Grid aggregation quality threshold
+n_minimum_samples_per_grid = 3
+
+# Threshold for above/below analysis
+n_threshold = 35.0   # µg/m³  (US 24-hr NAAQS)
+```
+
+<Note>
+The variable `s_timezome` (single-z spelling) matches the notebook source. Keep this spelling consistent when referencing it in helper functions so that downstream `local_hour_of_day` and `local_day` columns are computed correctly.
+</Note>
+
+---
+
+## 2. Download Data
+
+<Steps>
+
+### Download SatPM Monthly NetCDF Files
+
+SatPM files are stored as monthly NetCDF archives on S3. The download loop iterates over every calendar month in `[t_start, t_end]`, fetches the corresponding file, and subsets it to the bounding box before writing to disk.
+
+```python
+import s3fs, xarray as xr, pandas as pd
+
+s3 = s3fs.S3FileSystem(anon=True)
+months = pd.date_range(t_start, t_end, freq='MS')
+
+sat_files = []
+for m in months:
+    s3_key = f"arset-pm25/SatPM/{m.strftime('%Y%m')}_SatPM25.nc"
+    local_path = f"data/SatPM_{m.strftime('%Y%m')}.nc"
+    s3.get(s3_key, local_path)
+    ds = xr.open_dataset(local_path)
+    ds_sub = ds.sel(lat=slice(n_lat_min, n_lat_max),
+                    lon=slice(n_lon_min, n_lon_max))
+    ds_sub.to_netcdf(local_path.replace('.nc', '_subset.nc'))
+    sat_files.append(local_path.replace('.nc', '_subset.nc'))
+```
+
+**Output:** one subsetted NetCDF per month, e.g., `data/SatPM_202301_subset.nc`.
+
+### Download MERRA-2 CNN Hourly NetCDF via earthaccess
+
+MERRA-2 CNN data are retrieved through the `earthaccess` library, which handles NASA Earthdata authentication and direct-to-memory streaming. Files are hourly at 0.5° × 0.625° resolution.
+
+```python
+import earthaccess
+
+earthaccess.login(strategy='netrc')   # or strategy='interactive'
+
+results = earthaccess.search_data(
+    short_name='M2T1NXAER',
+    temporal=(t_start, t_end),
+    bounding_box=(n_lon_min, n_lat_min, n_lon_max, n_lat_max)
+)
+
+files = earthaccess.download(results, local_path='data/MERRA2/')
+```
+
+<Tip>
+If your Earthdata credentials are already stored in `~/.netrc`, `strategy='netrc'` avoids interactive prompts when running in a scheduled or headless environment.
+</Tip>
+
+**Output:** hourly NetCDF files under `data/MERRA2/`, one per day.
+
+### Download Ground Monitor Data
+
+Ground monitor data can come from two sources depending on the study region.
+
+<Accordion title="OpenAQ API (international / US monitors)">
+
+```python
+import requests, pandas as pd
+
+def fetch_openaq(lat_min, lat_max, lon_min, lon_max, date_from, date_to):
+    params = dict(
+        parameter='pm25',
+        date_from=date_from,
+        date_to=date_to,
+        limit=10000,
+        coordinates=f"{(lat_min+lat_max)/2},{(lon_min+lon_max)/2}",
+        radius=500000
+    )
+    r = requests.get('https://api.openaq.org/v2/measurements', params=params)
+    r.raise_for_status()
+    return pd.json_normalize(r.json()['results'])
+
+f_data_monitors_raw = fetch_openaq(n_lat_min, n_lat_max, n_lon_min, n_lon_max,
+                                    t_start, t_end)
+```
+
+</Accordion>
+
+<Accordion title="SINCA Scraper (Chilean monitor network)">
+
+```python
+# SINCA returns CSV pages; the scraper iterates station IDs
+import requests, pandas as pd, io
+
+SINCA_BASE = 'https://sinca.mma.gob.cl/cgi-bin/broker.exe'
+
+def fetch_sinca_station(station_id, year):
+    params = dict(datatype='D', station=station_id,
+                  parameter='MP25', year=year)
+    r = requests.get(SINCA_BASE, params=params)
+    return pd.read_csv(io.StringIO(r.text), sep=';', decimal=',')
+
+frames = [fetch_sinca_station(sid, yr)
+          for sid in s_station_ids
+          for yr in pd.date_range(t_start, t_end, freq='YS').year]
+f_data_monitors_raw = pd.concat(frames)
+```
+
+</Accordion>
+
+**Output:** `f_data_monitors_raw` DataFrame with columns including `lat`, `lon`, `time`, and raw PM2.5 values.
+
+</Steps>
+
+---
+
+## 3. Resume from Saved Subsets
+
+Long download sessions can be interrupted. Save and reload intermediate DataFrames from Google Drive without re-downloading.
+
+```python
+from google.colab import drive
+import pickle, os
+
+drive.mount('/content/drive')
+SAVE_DIR = '/content/drive/MyDrive/ARSET_PM25/'
+os.makedirs(SAVE_DIR, exist_ok=True)
+
+# Save
+with open(SAVE_DIR + 'f_data_monitors.pkl', 'wb') as fh:
+    pickle.dump(f_data_monitors, fh)
+
+# Reload in a new session
+with open(SAVE_DIR + 'f_data_monitors.pkl', 'rb') as fh:
+    f_data_monitors = pickle.load(fh)
+```
+
+<Warning>
+Reload cells must be run before any analysis cells. If you skip the reload and `f_data_monitors` is undefined, downstream grid-snapping and aggregation steps will raise a `NameError`.
+</Warning>
+
+---
+
+## 4. Analysis Pipeline
+
+Each analysis step builds on the cleaned monitor DataFrame and the gridded satellite/reanalysis arrays. Run them in order or independently after reloading saved subsets.
+
+### 4a. Map Comparisons
+
+Overlay gridded satellite PM2.5 fields with point-level monitor observations to visually assess spatial agreement.
+
+```python
+F_plot_map(
+    o_da=ds_satpm['PM25'].sel(time='2023-06'),   # xarray DataArray
+    f_data_points=f_data_monitors_monthly,        # DataFrame with lat/lon/value
+    s_value='PM25_monthly_mean',
+    s_title='SatPM vs Monitor Monthly Mean — June 2023',
+    n_vmin=0, n_vmax=60
+)
+```
+
+See [Visualization](/analysis/visualization) for full `F_plot_map` options.
+
+### 4b. Monthly Averages
+
+Aggregate hourly monitor observations to monthly means, then merge with the SatPM monthly grid.
+
+```python
+f_data_monitors['time'] = pd.to_datetime(f_data_monitors['time'])
+f_data_monitors['month'] = f_data_monitors['time'].dt.to_period('M')
+
+f_data_monitors_monthly = (
+    f_data_monitors
+    .groupby(['station_id', 'lat', 'lon', 'month'])[['PM25_filtered']]
+    .mean()
+    .reset_index()
+)
+
+# Merge with SatPM monthly values interpolated to monitor locations
+f_data_combined_monthly = f_data_monitors_monthly.merge(
+    f_satpm_monthly_at_monitors, on=['station_id', 'month']
+)
+```
+
+### 4c. Hourly Grid-Snapped Comparisons
+
+Snap each monitor to the nearest MERRA-2 grid cell (0.5° lat × 0.625° lon) and require at least `n_minimum_samples_per_grid` measurements per cell-hour before including that cell.
+
+```python
+n_minimum_samples_per_grid = 3
+f_data_monitors_gridded = f_data_monitors.copy().reset_index()
+
+# Snap to MERRA-2 grid resolution
+f_data_monitors_gridded['lat_grid'] = (
+    round(f_data_monitors_gridded['lat'] / 0.5) * 0.5
+)
+f_data_monitors_gridded['lon_grid'] = (
+    round(f_data_monitors_gridded['lon'] / 0.625) * 0.625
+)
+
+# Aggregate within each grid cell
+f_data_combined_gridded = (
+    f_data_monitors_gridded
+    .groupby(['lat_grid', 'lon_grid', 'time'])[['PM25_filtered']]
+    .count()
+    .rename(columns={'PM25_filtered': 'Count'})
+)
+f_data_combined_gridded['Average'] = (
+    f_data_monitors_gridded
+    .groupby(['lat_grid', 'lon_grid', 'time'])[['PM25_filtered']]
+    .mean()
+)
+f_data_combined_gridded['StDev'] = (
+    f_data_monitors_gridded
+    .groupby(['lat_grid', 'lon_grid', 'time'])[['PM25_filtered']]
+    .std()
+)
+
+# Apply quality filter
+f_data_combined_gridded = (
+    f_data_combined_gridded
+    .where(f_data_combined_gridded['Count'] >= n_minimum_samples_per_grid)
+    .dropna()
+)
+```
+
+<Note>
+The `Count` threshold prevents isolated single-monitor grid cells from dominating the statistics. Increase `n_minimum_samples_per_grid` in dense urban networks to require stronger consensus.
+</Note>
+
+### 4d. Daily Averages
+
+Collapse the hourly gridded DataFrame to daily means for threshold and time-series analysis.
+
+```python
+import pytz
+
+tz = pytz.timezone(s_timezome)
+
+f_data_combined_gridded = f_data_combined_gridded.reset_index()
+f_data_combined_gridded['local_time'] = (
+    f_data_combined_gridded['time']
+    .dt.tz_localize('UTC')
+    .dt.tz_convert(tz)
+)
+f_data_combined_gridded['local_day'] = (
+    f_data_combined_gridded['local_time'].dt.date
+)
+
+f_data_combined_gridded_daily = (
+    f_data_combined_gridded
+    .groupby(['lat_grid', 'lon_grid', 'local_day'])[['Average', 'MERRA2_CNN']]
+    .mean()
+    .reset_index()
+)
+```
+
+### 4e. Threshold Analysis
+
+Split daily averages above and below a regulatory threshold to evaluate model performance separately in polluted vs. clean conditions.
+
+```python
+f_above = f_data_combined_gridded_daily[
+    f_data_combined_gridded_daily['Average'] >= n_threshold
+]
+f_below = f_data_combined_gridded_daily[
+    f_data_combined_gridded_daily['Average'] < n_threshold
+]
+
+print(f'Days above {n_threshold} µg/m³: {len(f_above)}')
+print(f'Days below {n_threshold} µg/m³: {len(f_below)}')
+```
+
+### 4f. Diel Cycle
+
+Group by local hour of day to reveal the diurnal PM2.5 pattern. See the [Visualization guide](/analysis/visualization#diel-cycle) for the accompanying plot.
+
+```python
+f_data_combined_gridded['local_hour_of_day'] = (
+    f_data_combined_gridded['local_time'].dt.hour
+)
+
+f_data_combined_gridded_by_timeofday = (
+    f_data_combined_gridded
+    .groupby('local_hour_of_day')[['Average']]
+    .median()
+)
+f_data_combined_gridded_by_timeofday['75th_percentile'] = (
+    f_data_combined_gridded
+    .groupby('local_hour_of_day')[['Average']]
+    .quantile(0.75)
+)
+f_data_combined_gridded_by_timeofday['25th_percentile'] = (
+    f_data_combined_gridded
+    .groupby('local_hour_of_day')[['Average']]
+    .quantile(0.25)
+)
+```
+
+### 4g. Time Series — Single Grid Cell
+
+Extract one grid cell and plot its daily PM2.5 trajectory over the full study period.
+
+```python
+# Select a cell near the center of the domain
+lat_cell = 24.0
+lon_cell = -81.25
+
+f_cell = f_data_combined_gridded_daily[
+    (f_data_combined_gridded_daily['lat_grid'] == lat_cell) &
+    (f_data_combined_gridded_daily['lon_grid'] == lon_cell)
+].set_index('local_day')
+
+fig, ax = plt.subplots(figsize=(15, 5))
+ax.plot(f_cell.index, f_cell['Average'],    label='Monitor (gridded avg)')
+ax.plot(f_cell.index, f_cell['MERRA2_CNN'], label='MERRA-2 CNN')
+ax.axhline(n_threshold, color='red', linestyle='--', label=f'{n_threshold} µg/m³ threshold')
+ax.set_xlabel('Date')
+ax.set_ylabel('PM2.5 (µg/m³)')
+ax.set_title(f'Daily PM2.5 — Grid Cell ({lat_cell}°N, {lon_cell}°E)')
+ax.legend()
+plt.tight_layout()
+plt.show()
+```
+
+---
+
+## Data Flow Summary
+
+| Stage | Input | Output |
+|---|---|---|
+| Domain definition | User parameters | Bounding box + time range variables |
+| SatPM download | S3 monthly NetCDF | Subsetted monthly NetCDF files |
+| MERRA-2 download | earthaccess / NASA EarthData | Hourly NetCDF under `data/MERRA2/` |
+| Monitor download | OpenAQ API or SINCA | `f_data_monitors_raw` DataFrame |
+| Grid snapping | `f_data_monitors` | `f_data_combined_gridded` (hourly) |
+| Daily aggregation | `f_data_combined_gridded` | `f_data_combined_gridded_daily` |
+| Threshold split | `f_data_combined_gridded_daily` | `f_above`, `f_below` DataFrames |
+| Diel cycle | `f_data_combined_gridded` | `f_data_combined_gridded_by_timeofday` |
+| Time series | `f_data_combined_gridded_daily` | Single-cell line plot |
+
+<Tip>
+After completing the grid-snapping step, save `f_data_combined_gridded` to Google Drive. It is the most expensive object to reconstruct and serves as the input for steps 4d–4g.
+</Tip>

@@ -1,20 +1,65 @@
 ---
-title: "Introduction"
-description: "Welcome to your project"
+title: "NASA ARSET PM2.5 Air Quality Training 2026"
+sidebarTitle: "Home"
+description: "Code notebooks and guides for the 2026 NASA ARSET training on estimating surface PM2.5 using satellite data, MERRA-2 reanalysis, and ground-based monitors."
 ---
 
-Write a short description of your product here. What it does, who it's for, and what they can accomplish with it.
+Welcome to the code companion for the 2026 NASA ARSET online training **"Estimating Surface PM2.5 Using Satellite Data and Other Information Sources."** This site documents the Python notebooks, utility functions, and data access workflows used throughout the training — from downloading satellite products to computing performance metrics against ground-truth monitors.
 
-<Tip>
-  Ready to make this your own? Start by editing this page. Update your `docs.json` file to customize your site. Then fill out the [Quickstart](/quickstart) page.
-</Tip>
+<CardGroup cols={2}>
+  <Card title="Introduction" icon="book-open" href="/introduction">
+    Learn what the training covers, which datasets are used, and how the notebooks are organized.
+  </Card>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Open a notebook in Google Colab and run your first PM2.5 data retrieval in minutes.
+  </Card>
+  <Card title="Data Sources" icon="database" href="/data-sources/satpm">
+    Understand the SatPM, MERRA-2 CNN, OpenAQ, and SINCA datasets used in the analysis.
+  </Card>
+  <Card title="API Reference" icon="code" href="/api/f-subset-and-combine">
+    Full reference for the Python utility functions defined in the notebooks.
+  </Card>
+</CardGroup>
 
-<Card title="Quickstart" icon="rocket" href="/quickstart">
-  This card links to the quickstart page in your project.
-</Card>
-<Card title="Components" icon="puzzle-piece" href="https://mintlify.com/docs/components">
-  Add cards, callouts, steps, tabs, and more to design and structure your pages.
-</Card>
-<Card title="Settings" icon="gear" href="https://mintlify.com/docs/organize/settings">
-  Set your site name, branding, and navigation in the `docs.json` file.
-</Card>
+## What You'll Learn
+
+The training focuses on two real-world case studies using openly available satellite-derived PM2.5 data products:
+
+- **Case Study** — Central Chile during the February 2023 megafires, comparing SatPM and MERRA-2 CNN estimates against SINCA ground monitors
+- **Homework** — New Delhi and surrounding areas (June–August 2019), using SatPM, MERRA-2 CNN, and OpenAQ data
+
+<CardGroup cols={2}>
+  <Card title="Case Study Notebook" icon="flask" href="/notebooks/case-study">
+    Walk through the complete Chile wildfire analysis, including data access, visualization, and validation.
+  </Card>
+  <Card title="Homework Notebook" icon="pencil" href="/notebooks/homework">
+    Apply the same workflow to New Delhi — your independent exercise region.
+  </Card>
+  <Card title="Analysis Workflow" icon="diagram-project" href="/analysis/workflow">
+    Understand the end-to-end pipeline from data download to performance evaluation.
+  </Card>
+  <Card title="Performance Metrics" icon="chart-bar" href="/analysis/performance-metrics">
+    Reference for RMSE, bias, R², and spatial/temporal correlation calculations.
+  </Card>
+</CardGroup>
+
+## Getting Started
+
+<Steps>
+  <Step title="Create a NASA Earthdata account">
+    Register at [urs.earthdata.nasa.gov](https://urs.earthdata.nasa.gov/) to access MERRA-2 CNN data through the `earthaccess` Python library.
+  </Step>
+  <Step title="Obtain an OpenAQ API key">
+    Sign up at [docs.openaq.org](https://docs.openaq.org/using-the-api/api-key) to query ground-based PM2.5 monitor data via the OpenAQ v3 API.
+  </Step>
+  <Step title="Open a notebook in Google Colab">
+    Click the Colab badge on the [Quickstart](/quickstart) page or directly from the [GitHub repository](https://github.com/NASAARSET/PM2.5_AQ_Online_2026). Save a copy to your Google Drive before making changes.
+  </Step>
+  <Step title="Run the Setup cell">
+    Execute the first code cell in the notebook to install dependencies (`cartopy`, `earthaccess`), mount Google Drive, and enter your login credentials.
+  </Step>
+</Steps>
+
+<Note>
+  All notebooks are available in both **English** and **Español**. Each has an exercise version (with gaps to fill in) and a completed reference version.
+</Note>

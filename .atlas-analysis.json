@@ -1,0 +1,87 @@
+{
+  "projectType": "ai-ml",
+  "projectName": "NASA ARSET PM2.5 Air Quality Training 2026",
+  "projectDescription": "Jupyter notebook code examples for the 2026 NASA ARSET online training on estimating surface PM2.5 concentrations using satellite-derived data products, reanalysis data, and ground-based monitoring networks.",
+  "theme": "palm",
+  "primaryColor": "#7c7c7c",
+  "lightColor": "#050505",
+  "darkColor": "#d5d5d5",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "setup"
+            ]
+          },
+          {
+            "group": "Data Sources",
+            "pages": [
+              "data-sources/satpm",
+              "data-sources/merra2-cnn",
+              "data-sources/openaq",
+              "data-sources/sinca"
+            ]
+          },
+          {
+            "group": "Notebooks",
+            "pages": [
+              "notebooks/case-study",
+              "notebooks/homework"
+            ]
+          },
+          {
+            "group": "Analysis Guide",
+            "pages": [
+              "analysis/workflow",
+              "analysis/performance-metrics",
+              "analysis/visualization"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Python Functions",
+            "pages": [
+              "api/f-subset-and-combine",
+              "api/f-get-openaq-from-api",
+              "api/f-plot-map",
+              "api/f-compute-metrics",
+              "api/sinca-functions"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Satellite-derived PM2.5 data access via SatPM V6.GL.03 and earthaccess",
+    "MERRA-2 CNN hourly PM2.5 reanalysis data integration",
+    "Ground-based monitoring data retrieval from OpenAQ API",
+    "SINCA (Chile national air quality network) data scraping adapter",
+    "Geospatial subsetting and combining of multi-file NetCDF datasets",
+    "Cartopy-based map visualization of gridded and point PM2.5 data",
+    "Performance metrics computation (RMSE, bias, R², spatial/temporal correlation)",
+    "Case study in central Chile (February 2023 megafires) and homework in New Delhi",
+    "Bilingual notebooks (English and Español)"
+  ],
+  "publicApiSurface": [
+    "F_subset_and_combine(l_files, n_lon_min, n_lat_min, n_lon_max, n_lat_max, t_start, t_end, s_lat, s_lon, s_time, F_time_from_file)",
+    "F_get_OpenAQ_from_API(n_lon_min, n_lat_min, n_lon_max, n_lat_max, t_start, t_end, l_variables, b_reference, b_lowcost, s_key)",
+    "F_plot_map(a_data_plot, a_data_plot_point, n_lat_min, n_lat_max, n_lon_min, n_lon_max, my_cmap, Colorbar_Label, Plot_Title, Colorbar_Limits, n_pointsize, n_latlon_gridspacing, o_figure, o_axis, o_plot, SHOW, b_shapefiles)",
+    "F_compute_metrics(f_data, s_time, s_value, s_estimate, b_print)",
+    "get_sinca_region_stations(region_id)",
+    "get_sinca_station_metadata(station_url)",
+    "get_sinca_station_graph_links(station_url)",
+    "get_sinca_macro_options(graph_url)",
+    "F_get_SINCA_from_web(n_lon_min, n_lat_min, n_lon_max, n_lat_max, t_start, t_end)"
+  ]
+}

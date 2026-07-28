@@ -1,0 +1,158 @@
+---
+title: "SatPM V6.GL.03 Monthly Global PM2.5 Estimates"
+sidebarTitle: "SatPM V6.GL.03"
+description: "Download and process the SatPM V6.GL.03 global monthly satellite-derived PM2.5 product from AWS S3 using Python and xarray."
+---
+
+The **SatPM V6.GL.03** product provides global, monthly average near-surface PM₂.₅ concentrations derived from satellite aerosol observations using a convolutional neural network (CNN) model. Files are distributed as NetCDF (`.nc`) through a public AWS S3 bucket, one file per calendar month, and each file contains a single time slice identified by its filename rather than an embedded time coordinate. In the ARSET 2026 case study this product serves as the primary monthly satellite estimate, compared against hourly ground monitor data to evaluate spatial and temporal agreement over central Chile.
+
+<CardGroup cols={2}>
+  <Card title="Product Homepage" icon="globe" href="https://www.satpm.org/v6-gl-03">
+    Overview and documentation for the V6.GL.03 global product
+  </Card>
+  <Card title="Data Access Portal" icon="database" href="https://www.satpm.org/data-access">
+    Browse and manually download SatPM NetCDF files
+  </Card>
+</CardGroup>
+
+## File naming and URL pattern
+
+Files are stored at a predictable S3 path. For a given year and month the URL follows this pattern:
+
+```
+https://s3.amazonaws.com/satpmdata/V6GL03/FineResolution/GL/Monthly/{YYYY}/V6GL03.CNNPM25.GL.{YYYYMM}-{YYYYMM}.nc
+```
+
+The start and end month tokens in the filename are identical for monthly files (e.g. `202302-202302`). The timestamp for each file is parsed **from the filename** because the NetCDF itself does not embed a `time` dimension — the helper function `F_time_from_SatPM_url` (passed as `F_time_from_file` to [`F_subset_and_combine`](/api/f-subset-and-combine)) handles this injection.
+
+## Key variables
+
+| Variable | Description |
+|---|---|
+| `PM25` | Raw monthly PM₂.₅ estimate (µg/m³) |
+| `PM25_filtered` | `PM25` with negative values masked to `NaN` |
+
+<Note>
+  Negative PM₂.₅ values can appear near retrieval edges or in very clean environments. Always apply the `> 0` filter before analysis or plotting to avoid artefacts in statistics and colour scales.
+</Note>
+
+## Downloading data programmatically
+
+The snippet below iterates over every calendar month between `t_start` and `t_end`, skips files already on disk, downloads missing files with `urllib`, and collects the local paths into `l_files_SatPM`. It then calls [`F_subset_and_combine`](/api/f-subset-and-combine) to crop and merge all monthly files into a single `xarray.Dataset` before applying the quality filter.
+
+<CodeGroup>
+
+```python Download and load
+import os
+import urllib.request
+import numpy as np
+
+# --- configuration ---
+s_folder_SatPM = '/content/drive/MyDrive/Colab Notebooks/ARSET/PM25_Training_2026/SatPM_Data'
+n_lon_min, n_lat_min = -73.75, -38.0
+n_lon_max, n_lat_max = -69.75, -32.0
+t_start = np.datetime64('2022-12-01 00:00:00')
+t_end   = np.datetime64('2023-03-31 23:59:59')
+
+# --- download loop ---
+l_files_SatPM = []
+for t_month in np.arange(
+    t_start.astype('datetime64[M]'),
+    t_end.astype('datetime64[M]') + np.timedelta64(1, 'M'),
+    np.timedelta64(1, 'M')
+):
+    s_year  = str(t_month)[0:4]
+    s_month = str(t_month)[5:7]
+    s_url = (
+        f'https://s3.amazonaws.com/satpmdata/V6GL03/FineResolution/GL/Monthly/'
+        f'{s_year}/V6GL03.CNNPM25.GL.{s_year}{s_month}-{s_year}{s_month}.nc'
+    )
+    s_file = s_url.split('/')[-1]
+    s_download_path = os.path.join(s_folder_SatPM, s_file)
+
+    if os.path.exists(s_download_path):
+        print(f'{s_file} already downloaded.')
+    else:
+        urllib.request.urlretrieve(s_url, s_download_path)
+        print(f'Downloaded {s_url} to {s_folder_SatPM}')
+
+    l_files_SatPM.append(s_download_path)
+```
+
+```python Combine and filter
+# --- time extractor (filename → numpy datetime64) ---
+def F_time_from_SatPM_url(s_url):
+    s_YYYYMM = s_url.split('.')[-2].split('-')[0]
+    return np.datetime64(f'{s_YYYYMM[0:4]}-{s_YYYYMM[4:6]}-01 00:00:00')
+
+# --- combine into one spatially/temporally subsetted Dataset ---
+a_data_SatPM = F_subset_and_combine(
+    l_files_SatPM,
+    n_lon_min, n_lat_min, n_lon_max, n_lat_max,
+    t_start, t_end,
+    F_time_from_file=F_time_from_SatPM_url
+)
+
+# --- quality filter ---
+a_data_SatPM['PM25_filtered'] = a_data_SatPM['PM25'].where(a_data_SatPM['PM25'] > 0)
+
+# --- cache to disk ---
+a_data_SatPM.to_netcdf(os.path.join(s_folder_SatPM, 'SatPM_data_subset.nc'))
+```
+
+```python Reload from cache
+import xarray as xr
+
+a_data_SatPM = xr.open_dataset(
+    os.path.join(s_folder_SatPM, 'SatPM_data_subset.nc')
+)
+```
+
+</CodeGroup>
+
+## Plotting
+
+Pass `a_data_SatPM['PM25_filtered']` directly to `F_plot_map`. Because the `time` dimension spans multiple months the function automatically computes the time-mean before rendering the colour grid:
+
+```python
+F_plot_map(
+    a_data_plot=a_data_SatPM['PM25_filtered'],
+    n_lat_min=n_lat_min,
+    n_lat_max=n_lat_max,
+    n_lon_min=n_lon_min,
+    n_lon_max=n_lon_max,
+    Colorbar_Label='PM$_{2.5}$ [µg/m$^{3}$]',
+    Plot_Title=f'SatPM\n(Average {t_start} to {t_end})',
+    Colorbar_Limits=[0, 40],
+)
+```
+
+## Using monthly SatPM values in a comparison table
+
+When building a combined monthly comparison DataFrame, look up the nearest SatPM grid cell for each monitor location and month:
+
+```python
+f_data_combined_monthly['SatPM'] = np.nan
+for i_row in range(len(f_data_combined_monthly)):
+    t_month = f_data_combined_monthly.index[i_row][2]
+    n_lat   = f_data_combined_monthly.index[i_row][0]
+    n_lon   = f_data_combined_monthly.index[i_row][1]
+    f_data_combined_monthly.loc[(n_lat, n_lon, t_month), 'SatPM'] = (
+        a_data_SatPM
+        .sel(lat=n_lat, lon=n_lon, time=t_month, method='nearest')
+        ['PM25_filtered']
+        .values
+    )
+```
+
+<Tip>
+  Save the merged subset (`a_data_SatPM.to_netcdf(...)`) immediately after downloading. On subsequent runs, reloading from the cached file is much faster than re-downloading and re-combining the individual monthly files.
+</Tip>
+
+## Temporal resolution and comparison notes
+
+SatPM V6.GL.03 is a **monthly** product, so it can only be compared against ground monitors that have been averaged to the same monthly time scale. In the case study, a minimum of `24 × 20 = 480` valid hourly samples is required before a monitor's monthly average is considered representative. See [`F_subset_and_combine`](/api/f-subset-and-combine) for details on how the monthly files are merged into a single xarray object.
+
+<Warning>
+  Each SatPM NetCDF file lacks a `time` dimension. If you open files directly with `xr.open_dataset` without injecting a timestamp via `F_time_from_file`, the resulting dataset will have no time coordinate and `xr.concat` will fail. Always pass `F_time_from_SatPM_url` as the `F_time_from_file` argument to `F_subset_and_combine`.
+</Warning>
